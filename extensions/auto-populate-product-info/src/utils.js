@@ -21,11 +21,11 @@ export async function getAutoPopulatedData(product) {
   console.log("✅ Backend Call Prep: JSON Body Sent:", JSON.stringify(requestBody));
 
   const response = await fetch(
-    "https://workflow.91social.net/webhook/9490a570-1398-4a12-8275-12e568b7d1bd",
+    "webhook_url",
     {
       method: "POST",
       headers: {
-        "X-N8N-Workflow-Key": "adkjfh3478fyidhjfjk340958jtoi",
+        "X-N8N-Workflow-Key": "workflow_key",
         "Content-Type": "application/json",
       },
       body: JSON.stringify(requestBody),
