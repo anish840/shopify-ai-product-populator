@@ -7,14 +7,21 @@ GraphQL Integration: Uses Shopify's Admin GraphQL API to securely update product
 Robust Error Handling: Provides clear messages for network errors, API rejection, and internal backend failures.
 
 ⚙️ Technical Details & Setup
-1. Project Structure
-   RoleActionExtension.jsx          Main Preact component. Handles UI, state management, and user interaction logic.
-   utils.js                         Contains core utility functions for external API communication and Shopify GraphQL mutations.
+## 1. Project Structure
 
-2. Backend API Configuration
-   Detail                      Value                                               Location                 Notes
-   Webhook Endpoint            https://workflow.91social.net/webhook/...           utils.js                 CRITICAL: This URL must be live.
-   API Key Header              X-N8N-Workflow-Key                                  utils.js                 Used for webhook security.
+| File Name                | Description                                                                    |
+|--------------------------|--------------------------------------------------------------------------------|
+| `RoleActionExtension.jsx` | Main Preact component. Handles UI, state management, and user interaction.    |
+| `utils.js`                | Contains utility functions for backend API calls and Shopify GraphQL updates. |
+
+
+## 2. Backend API Configuration
+
+| Detail             | Value                                                            | Location  | Notes                                      |
+|--------------------|------------------------------------------------------------------|-----------|--------------------------------------------|
+| Webhook Endpoint   | `https://workflow.91social.net/webhook/...`                      | `utils.js` | **CRITICAL:** This URL must be live.       |
+| API Key Header     | `X-N8N-Workflow-Key`                                             | `utils.js` | Used for securing the webhook request.     |
+
 
 3. Data Flow
   1.  User clicks "Auto-populate" in the Shopify Admin.
