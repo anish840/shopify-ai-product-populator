@@ -12,6 +12,7 @@ module = "./src/ActionExtension.jsx"
 target = "admin.product-details.action.render"
 
 
+
 # Valid extension targets:
 
 # Abandoned checkout details page

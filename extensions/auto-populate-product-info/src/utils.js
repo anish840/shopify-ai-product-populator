@@ -1,54 +1,83 @@
-// -----------------------------------------------------
-// BACKEND (n8n) API CALL
-// -----------------------------------------------------
+export async function fetchFullProductInfo(productId) {
+  const query = `
+    query GetProductInfo($id: ID!) {
+      product(id: $id) {
+        id
+        title
+        featuredImage {
+          url
+        }
+        category {
+          name
+        }
+      }
+    }
+  `;
+
+  const response = await fetch("/admin/api/2025-10/graphql.json", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      query,
+      variables: { id: productId },
+    }),
+  });
+
+  const result = await response.json();
+
+  if (result.errors) {
+    console.error("❌ GraphQL Error:", result.errors);
+    throw new Error("GraphQL query failed");
+  }
+
+  return result.data.product;
+}
+
+/**
+ * Call backend through Shopify App Proxy to auto-populate product data
+ * @param {Object} product - Shopify product object
+ * @returns {Promise<Object|null>} AI-generated product data
+ */
 export async function getAutoPopulatedData(product) {
-  const imageUrl =
-    Array.isArray(product?.media) && product.media.length > 0
-      ? product.media[0]?.image?.originalSrc || ""
-      : "";
+  if (!product?.id) {
+    throw new Error("Product ID missing");
+  }
 
-  const category = product?.productType || "";
+  // Fetch full product details using the corrected GraphQL query
+  const fullProduct = await fetchFullProductInfo(product.id);
 
-  // 💡 Verification Log 2 & 3: Check extracted values and JSON body
-  console.log("✅ Backend Call Prep: Extracted Image URL:", imageUrl || "(Empty - Missing Image on Product)");
-  console.log("✅ Backend Call Prep: Extracted Category:", category || "(Empty - Missing Product Type)");
+  // Extract fields safely
+  const imageUrl = fullProduct?.featuredImage?.url || null;
+  const category = fullProduct?.category?.name || null;
+
+  console.log("📸 Extracted Image URL:", imageUrl ? "Fetched URL" : "NULL");
+  console.log("🏷 Extracted Category:", category ? category : "NULL");
 
   const requestBody = {
-    categories: [{ full_name: category }],
+    categories: category ? [{ full_name: category }] : [],
     image_url: imageUrl,
   };
-  
-  console.log("✅ Backend Call Prep: JSON Body Sent:", JSON.stringify(requestBody));
 
-  const response = await fetch(
-    "https://workflow.91social.net/webhook/9490a570-1398-4a12-8275-12e568b7d1bd",
-    {
-      method: "POST",
-      headers: {
-        "X-N8N-Workflow-Key": "adkjfh3478fyidhjfjk340958jtoi",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(requestBody),
-    }
-  );
+  // Ensure App Proxy URL is case-sensitive
+  const response = await fetch("/apps/testapp-4715/auto-populate-product-info", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(requestBody),
+  });
 
-  // CRITICAL FIX: Throw error if status is not 2xx
   if (!response.ok) {
     const raw = await response.text();
-    console.error("Backend Error Response:", response.status, raw);
-    // Throw a specific error that the ActionExtension can catch
-    throw new Error(`Backend returned ${response.status} (${response.statusText}). Raw response: ${raw}`);
+    throw new Error(`Backend returned ${response.status}: ${raw}`);
   }
 
   const json = await response.json();
-  console.log("Backend JSON:", json);
-
-  return json?.output || null;
+  return json.output || null;
 }
 
-// -----------------------------------------------------
-// SHOPIFY GRAPHQL PRODUCT UPDATE
-// -----------------------------------------------------
+
+
+//  SHOPIFY PRODUCT UPDATE 
+
 export async function updateProductOnShopify(productId, fields) {
   const mutation = `
     mutation productUpdate($input: ProductInput!) {
@@ -56,9 +85,6 @@ export async function updateProductOnShopify(productId, fields) {
         product {
           id
           title
-          descriptionHtml
-          productType
-          tags
           seo {
             title
             description
@@ -71,6 +97,7 @@ export async function updateProductOnShopify(productId, fields) {
       }
     }
   `;
+
 
   const variables = {
     input: {
@@ -86,14 +113,21 @@ export async function updateProductOnShopify(productId, fields) {
     },
   };
 
-  const res = await fetch("/admin/api/2025-10/graphql.json", {
+  // Execute request
+  const response = await fetch("/admin/api/2025-10/graphql.json", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ query: mutation, variables }),
   });
 
-  const json = await res.json();
-  console.log("Shopify Update Response:", json);
 
-  return json;
+  const result = await response.json();
+
+
+  if (result.errors) {
+    console.error("❌ GraphQL Errors:", result.errors);
+    throw new Error("GraphQL mutation failed");
+  }
+
+  return result;
 }

@@ -20,7 +20,7 @@ const STATIC_PATH =
 
 const app = express();
 
-// Set up Shopify authentication and webhook handling
+// Shopify OAuth and Webhooks
 app.get(shopify.config.auth.path, shopify.auth.begin());
 app.get(
   shopify.config.auth.callbackPath,
@@ -32,13 +32,52 @@ app.post(
   shopify.processWebhooks({ webhookHandlers: PrivacyWebhookHandlers })
 );
 
-// If you are adding routes outside of the /api path, remember to
-// also add a proxy rule for them in web/frontend/vite.config.js
-
+// API authentication
 app.use("/api/*", shopify.validateAuthenticatedSession());
 
+// JSON middleware
 app.use(express.json());
 
+
+// --------------------------------------------------------------
+// ⭐ MUST BE HERE ABOVE THE CATCH-ALL ROUTE ⭐
+// SHOPIFY PROXY ROUTE FOR AUTO-POPULATE
+// --------------------------------------------------------------
+app.post("/apps/testapp-4715/auto-populate-product-info", async (req, res) => {
+  try {
+    const body = req.body;
+    console.log("🔥 Proxy received:", body);
+
+    const n8nResponse = await fetch("https://workflow.91social.net/webhook/9490a570-1398-4a12-8275-12e568b7d1bd", {
+      method: "POST",
+      headers: {
+        "X-N8N-Workflow-Key": "adkjfh3478fyidhjfjk340958jtoi",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+
+    const raw = await n8nResponse.text();
+
+    let json;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      console.error("Invalid JSON from n8n:", raw);
+      return res.status(500).send("N8N returned invalid JSON");
+    }
+
+    console.log("🔥 Returned to extension:", json);
+    res.json(json);
+
+  } catch (err) {
+    console.error("❌ Proxy Error:", err);
+    res.status(500).send("Proxy failed → Could not reach n8n");
+  }
+});
+
+
+// Example API routes
 app.get("/api/products/count", async (_req, res) => {
   const client = new shopify.api.clients.Graphql({
     session: res.locals.shopify.session,
@@ -72,6 +111,10 @@ app.post("/api/products", async (_req, res) => {
 app.use(shopify.cspHeaders());
 app.use(serveStatic(STATIC_PATH, { index: false }));
 
+
+// --------------------------------------------------------------
+// MUST ALWAYS BE LAST
+// --------------------------------------------------------------
 app.use("/*", shopify.ensureInstalledOnShop(), async (_req, res, _next) => {
   return res
     .status(200)
