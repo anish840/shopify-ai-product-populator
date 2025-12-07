@@ -1,13 +1,16 @@
+// -----------------------------------------------------
+// 1️⃣ FETCH FULL PRODUCT INFO (Admin GraphQL Call)
+// -----------------------------------------------------
 export async function fetchFullProductInfo(productId) {
   const query = `
     query GetProductInfo($id: ID!) {
       product(id: $id) {
         id
         title
-        featuredImage {
+        featuredImage { 
           url
         }
-        category {
+        category { 
           name
         }
       }
@@ -17,48 +20,45 @@ export async function fetchFullProductInfo(productId) {
   const response = await fetch("/admin/api/2025-10/graphql.json", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      query,
-      variables: { id: productId },
-    }),
+    body: JSON.stringify({ query, variables: { id: productId } }),
   });
 
   const result = await response.json();
 
   if (result.errors) {
     console.error("❌ GraphQL Error:", result.errors);
-    throw new Error("GraphQL query failed");
+    throw new Error("GraphQL query failed: Failed to fetch image/category.");
   }
 
-  return result.data.product;
+  return result.data?.product || null;
 }
 
-/**
- * Call backend through Shopify App Proxy to auto-populate product data
- * @param {Object} product - Shopify product object
- * @returns {Promise<Object|null>} AI-generated product data
- */
+// -----------------------------------------------------
+// 2️⃣ BACKEND (n8n) API CALL (via App Proxy)
+// -----------------------------------------------------
 export async function getAutoPopulatedData(product) {
   if (!product?.id) {
     throw new Error("Product ID missing");
   }
 
-  // Fetch full product details using the corrected GraphQL query
+  // Step 1: Fetch full product info
   const fullProduct = await fetchFullProductInfo(product.id);
 
-  // Extract fields safely
+  // Step 2: Extract required fields
   const imageUrl = fullProduct?.featuredImage?.url || null;
   const category = fullProduct?.category?.name || null;
 
-  console.log("📸 Extracted Image URL:", imageUrl ? "Fetched URL" : "NULL");
-  console.log("🏷 Extracted Category:", category ? category : "NULL");
+  console.log("📸 Extracted Image URL:", imageUrl || "(Empty)");
+  console.log("🏷 Extracted Category:", category || "(Empty)");
 
   const requestBody = {
     categories: category ? [{ full_name: category }] : [],
     image_url: imageUrl,
   };
 
-  // Ensure App Proxy URL is case-sensitive
+  console.log("📦 JSON Body Sent to Proxy:", JSON.stringify(requestBody));
+
+  // Step 3: Call Shopify App Proxy → forwards to backend
   const response = await fetch("/apps/testapp-4715/auto-populate-product-info", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -67,17 +67,19 @@ export async function getAutoPopulatedData(product) {
 
   if (!response.ok) {
     const raw = await response.text();
-    throw new Error(`Backend returned ${response.status}: ${raw}`);
+    console.error("Backend Error Response:", response.status, raw);
+    throw new Error(`App Proxy returned ${response.status} (${response.statusText}). Raw response: ${raw}`);
   }
 
   const json = await response.json();
-  return json.output || null;
+  console.log("✅ Backend JSON:", json);
+
+  return json?.output || null;
 }
 
-
-
-//  SHOPIFY PRODUCT UPDATE 
-
+// -----------------------------------------------------
+// 3️⃣ SHOPIFY GRAPHQL PRODUCT UPDATE
+// -----------------------------------------------------
 export async function updateProductOnShopify(productId, fields) {
   const mutation = `
     mutation productUpdate($input: ProductInput!) {
@@ -85,6 +87,9 @@ export async function updateProductOnShopify(productId, fields) {
         product {
           id
           title
+          descriptionHtml
+          productType
+          tags
           seo {
             title
             description
@@ -97,7 +102,6 @@ export async function updateProductOnShopify(productId, fields) {
       }
     }
   `;
-
 
   const variables = {
     input: {
@@ -113,21 +117,19 @@ export async function updateProductOnShopify(productId, fields) {
     },
   };
 
-  // Execute request
   const response = await fetch("/admin/api/2025-10/graphql.json", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ query: mutation, variables }),
   });
 
-
   const result = await response.json();
-
+  console.log("🛠 Shopify Update Response:", result);
 
   if (result.errors) {
     console.error("❌ GraphQL Errors:", result.errors);
     throw new Error("GraphQL mutation failed");
   }
 
-  return result;
+  return result.data?.productUpdate || null;
 }
